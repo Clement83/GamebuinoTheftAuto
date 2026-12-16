@@ -9,7 +9,7 @@
 #define PLAYER_START_Y 22
 #define PLAYER_START_DIR DIR_SOUTH
 
-#define CITY_NUM_POIS 35
+#define CITY_NUM_POIS 36
 
 // Point d'interet : bbox en TUILES (inclus) pour la detection
 // HUD, point-cible (tx,ty) en PX monde pour les missions/fleche.

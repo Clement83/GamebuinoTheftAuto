@@ -16,12 +16,29 @@ inline bool missionBlocksSight(const uint8_t *grid, int w, int h, int tx, int ty
   return t == 5 || t == 6 || t == 7;
 }
 
-// Tout ce qui n'est PAS solide est franchissable par la cible (herbe, trottoir,
-// routes). En fuite elle emprunte donc naturellement les voies pour s'eloigner.
+// Sols "speciaux" non solides (ids de assets/tileset.csv, verrouilles par
+// test_engine_host) : 29 sable, 30 quai, 31 sol de casse, 35 sol de chantier.
+// Les lieux que les missions nomment (les quais, la casse, le chantier) en sont
+// faits : un PNJ de mission doit pouvoir s'y tenir et s'y battre.
+inline bool missionSpecialGround(uint8_t t) {
+  return t == 29 || t == 30 || t == 31 || t == 35;
+}
+
+// Tout sol non solide est franchissable par un PNJ de mission en fuite/poursuite
+// (herbe, trottoir, routes, sable, quai, casse, chantier) -- jamais l'eau, un
+// batiment ni une porte. En fuite il emprunte naturellement les voies.
 inline bool missionFleeWalkable(const uint8_t *grid, int w, int h, int tx, int ty) {
   if (!aiInBounds(w, h, tx, ty)) return false;
   uint8_t t = grid[ty * w + tx];
-  return t == 0 || t == 1 || t == 2 || t == 3 || t == 4;
+  return t <= 4 || missionSpecialGround(t);
+}
+
+// Sols ou POSER un PNJ de mission (contact, garde, cible, allie) : les memes,
+// sans la chaussee (personne n'attend au milieu de la route).
+inline bool missionStandable(const uint8_t *grid, int w, int h, int tx, int ty) {
+  if (!aiInBounds(w, h, tx, ty)) return false;
+  uint8_t t = grid[ty * w + tx];
+  return t == 0 || t == 4 || missionSpecialGround(t);
 }
 
 // Ligne de vue entre deux points px monde : vrai si la distance <= maxRange ET

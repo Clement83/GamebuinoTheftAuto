@@ -102,3 +102,23 @@ def test_spawn_non_solide():
     c = _build()
     sx, sy, _ = c.spawn
     assert c.grid[sy * W + sx] not in SI, "spawn sur tuile solide"
+
+
+def test_aucune_poche_fermee_ni_poi_inatteignable():
+    """Le generateur ne laisse ni cour muree (piege a PNJ / a joueur) ni POI
+    dont la cible ne se rejoint pas en voiture (cf. tools/reach.py)."""
+    from tools import reach
+    c = _build()
+    assert reach.find_pockets(c.grid, W, H, SI, TI) == []
+    drive = reach.drive_reach(c.grid, W, H, SI, TI)
+    bad = [p["name"] for p in c.pois if not drive[p["ty"] * W + p["tx"]]]
+    assert not bad, "POI inatteignables en voiture : %s" % bad
+
+
+def test_casse_et_chantier_ancres_sur_leur_enceinte():
+    c = _build()
+    by = {p["name"]: p for p in c.pois}
+    casse, chantier = by["La Casse"], by["Chantier"]
+    assert c.grid[casse["ty"] * W + casse["tx"]] == TI["junk_ground"]
+    assert (chantier["tx"], chantier["ty"]) == tuple(c.chantier["entrance"])
+

@@ -143,10 +143,6 @@ void setup() {
 
   // Argent, butin au sol et projectiles : tout vide au demarrage.
   playerMoney = 10;                            // pecule de depart
-  // CHEAT TEMPORAIRE (a supprimer) : bazooka + molotov + cash direct en inventaire.
-  weaponOwned[WEAPON_BAZOOKA] = true; weaponAmmo[WEAPON_BAZOOKA] = 10;
-  weaponOwned[WEAPON_MOLOTOV] = true; weaponAmmo[WEAPON_MOLOTOV] = 10;
-  playerMoney += 5000;
   moneyShown = playerMoney; moneyRollStep = 1;
   moneyGainAmt = 0; moneyGainTimer = 0; moneyLossAmt = 0; moneyLossTimer = 0;
   for (int i = 0; i < NUM_LOOT; i++) loots[i].active = false;
@@ -207,6 +203,7 @@ void loop() {
     tryPickupLoot(playerX + PLAYER_W / 2, playerY + PLAYER_H / 2);
   } else if (!driving) {
     // --- A PIED ---
+    playerUnstick(playerX, playerY);             // encastre (pousse, ejection) ? on le degage
     if (playerJumpCool > 0) playerJumpCool--;
     // B : saut (bond en avant) -> on passe au-dessus des voitures.
     if (gb.buttons.pressed(BUTTON_B) && playerJumpCool == 0) {
@@ -439,7 +436,10 @@ void loop() {
     // (runaway) -> elle explose plus loin si elle est en feu.
     if (gb.buttons.pressed(BUTTON_MENU)) {
       int ox, oy;
-      bool got = findFootSpot((int)car.x, (int)car.y, ox, oy);
+      // Voiture : a cote de la caisse, sur une case qui lui est reliee (jamais
+      // derriere un mur). Bateau : la case de terre la plus proche (quai).
+      bool got = footSpotBesideCar(car, DRIVER_DOOR_OFFSET, ox, oy)
+              || findFootSpot((int)car.x, (int)car.y, ox, oy);
       if (!got && drivingBoat) {                 // pleine mer : on plonge et on nage
         ox = (int)car.x - PLAYER_W / 2; oy = (int)car.y - PLAYER_H / 2; got = true;
       }

@@ -173,8 +173,83 @@ int main() {
     }
   }
 
+  // --- sols speciaux : ids cables en dur dans mission.h (missionSpecialGround) ---
+  check_int("TILE_SAND == 29", TILE_SAND, 29);
+  check_int("TILE_DOCK == 30", TILE_DOCK, 30);
+  check_int("TILE_JUNK_GROUND == 31", TILE_JUNK_GROUND, 31);
+  check_int("TILE_CONS_GROUND == 35", TILE_CONS_GROUND, 35);
+  check_int("sols speciaux non solides",
+            (tileFlags[TILE_SAND] | tileFlags[TILE_DOCK] | tileFlags[TILE_JUNK_GROUND] |
+             tileFlags[TILE_CONS_GROUND]) & TILE_SOLID, 0);
+
+  // --- joueur a pied : jamais dans un mur (pushPlayer / playerUnstick) ---
+  // mur EN DUR (pas de l'eau : elle se nage) avec une case libre a l'ouest.
+  int WTX = -1, WTY = -1;
+  for (int ty = 1; ty < CITY_H - 1 && WTX < 0; ty++)
+    for (int tx = 2; tx < CITY_W - 1; tx++)
+      if (isSolidAt(tx, ty) && !isWaterAt(tx, ty) && !isSolidAt(tx - 1, ty)) { WTX = tx; WTY = ty; break; }
+  if (WTX < 0) { printf("FAIL aucun mur en dur a voisine libre\n"); failures++; }
+  else {
+    // joueur dans la case libre, colle au mur (bord droit de sa boite a 1 px).
+    int wallX = WTX * 8, px = wallX - 7, py = WTY * 8;
+    check_int("setup : joueur libre contre le mur", boxHitsSolidSwim(px, py), 0);
+    int x = px, y = py;
+    int moved = pushPlayer(x, y, 5, 0);                       // pousse VERS le mur
+    check_int("pushPlayer bute sur le mur", moved, 0);
+    check_int("pushPlayer : pas encastre", boxHitsSolidSwim(x, y), 0);
+    // caisse a l'arret entre le joueur et le vide : l'ancienne repousse l'enfoncait
+    // de 5 px dans le mur ; la nouvelle le laisse hors du mur.
+    x = px; y = py;
+    pushPlayerOutOfBox(x, y, (float)(px + 4) - 0.6f, (float)(py + 4) + 0.2f, 5.0f);
+    check_int("pushPlayerOutOfBox : jamais dans le mur", boxHitsSolidSwim(x, y), 0);
+    // encastre de 1 a 6 px : playerUnstick le ressort du cote d'ou il vient.
+    for (int d = 1; d <= 6; d++) {
+      x = px + d; y = py;
+      if (!boxHitsSolidSwim(x, y)) continue;                  // (le mur peut etre de l'eau)
+      bool did = playerUnstick(x, y);
+      if (!did || boxHitsSolidSwim(x, y) || x > px) {
+        printf("FAIL playerUnstick d=%d -> (%d,%d), attendu x<=%d libre\n", d, x, y, px); failures++; }
+    }
+  }
+
+  // --- descendre de voiture : balayage de TOUTE la carte ---
+  // Pour chaque position de caisse valide (pas de 1 px, 2 parties fractionnaires,
+  // 4 caps), le joueur pose par footSpotBesideCar puis repousse par sa caisse ne
+  // doit JAMAIS chevaucher un mur, et sa case doit etre voisine (ou egale) de
+  // celle de la caisse : il n'est pas teleporte derriere un mur. (Finir a l'eau
+  // n'arrive que sur un ilot d'une tuile, ou la caisse ne laisse aucune place.)
+  {
+    const float FR[2][2] = { { 0.6f, 0.2f }, { 0.2f, 0.6f } };
+    const float ANG[4] = { 0.0f, 1.5708f, 3.14159f, 4.71239f };
+    long tested = 0, embedded = 0, far = 0, onCar = 0, wet = 0;
+    for (int ty = 0; ty < CITY_H; ty++) for (int tx = 0; tx < CITY_W; tx++) {
+      if (isSolidAt(tx, ty)) continue;
+      for (int iy = 0; iy < 8; iy++) for (int ix = 0; ix < 8; ix++) for (int f = 0; f < 2; f++) {
+        CarState c = { tx * 8 + ix + FR[f][0], ty * 8 + iy + FR[f][1], ANG[(ix + iy + f) & 3], 0.0f, 0.0f };
+        if (carBoxHitsSolid(c.x, c.y, CAR_HALF)) continue;
+        tested++;
+        int x, y;
+        if (!footSpotBesideCar(c, 7, x, y)) { embedded++; continue; }   // sur terre : doit reussir
+        for (int k = 0; k < 4; k++) pushPlayerOutOfBox(x, y, c.x, c.y, 5.0f);
+        if (boxHitsSolidSwim(x, y)) embedded++;
+        else if (boxHitsSolid(x, y)) wet++;
+        int ptx = (x + 4) >> 3, pty = (y + 4) >> 3;
+        int ddx = ptx - tx, ddy = pty - ty;
+        if (ddx * ddx + ddy * ddy > 2) far++;
+        float ox = (x + 4) - c.x, oy = (y + 4) - c.y;
+        if (fabsf(ox) < 5.0f && fabsf(oy) < 5.0f) onCar++;
+      }
+    }
+    if (tested < 100000) { printf("FAIL sortie de voiture : trop peu de positions (%ld)\n", tested); failures++; }
+    if (embedded) { printf("FAIL sortie de voiture : %ld/%ld positions laissent le joueur dans un mur\n", embedded, tested); failures++; }
+    if (far) { printf("FAIL sortie de voiture : %ld/%ld positions teleportent le joueur a plus d'une case\n", far, tested); failures++; }
+    // Rester sur la caisse n'est tolere qu'enferme de toutes parts (rarissime).
+    if (wet * 1000 > tested) { printf("FAIL sortie de voiture : %ld/%ld positions jettent le joueur a l'eau\n", wet, tested); failures++; }
+    if (onCar * 1000 > tested) { printf("FAIL sortie de voiture : %ld/%ld positions laissent le joueur SUR la caisse\n", onCar, tested); failures++; }
+  }
+
   if (failures == 0) {
-    printf("OK : parite engine.h <-> engine.py + physique voiture verifiees\n");
+    printf("OK : parite engine.h <-> engine.py + physique voiture + joueur jamais encastre verifies\n");
     return 0;
   }
   printf("%d echec(s)\n", failures);

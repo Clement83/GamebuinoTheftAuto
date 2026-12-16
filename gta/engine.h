@@ -3,6 +3,7 @@
 // Source de verite du comportement : doit rester en parite avec engine.py.
 #pragma once
 #include <stdint.h>
+#include <math.h>
 #include "assets.h"
 #include "citymap.h"
 
@@ -83,12 +84,58 @@ inline void tryMove(int &x, int &y, int dx, int dy) {
 }
 
 // ----------------------------------------------------------------------------
+//  Joueur a pied : ne jamais finir DANS un mur. Tout ce qui deplace le joueur
+//  sans passer par tryMove (repousse par une caisse, sortie de voiture, ejection)
+//  doit passer par ces helpers -- un joueur encastre ne peut plus bouger, car
+//  tryMove refuse tout pas qui chevauche encore du solide.
+// ----------------------------------------------------------------------------
+
+// Pousse le joueur de (dx,dy) px, pixel par pixel, et s'arrete au premier mur
+// (l'eau se traverse a la nage). Un seul axe non nul attendu. Renvoie le nombre
+// de px reellement parcourus.
+inline int pushPlayer(int &x, int &y, int dx, int dy) {
+  int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+  int steps = dx ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
+  int n = 0;
+  while (n < steps && !boxHitsSolidSwim(x + sx, y + sy)) { x += sx; y += sy; n++; }
+  return n;
+}
+
+// Sort le joueur de la boite d'un obstacle mobile centre en (cx,cy), de demi-cote
+// `half` (caisse a l'arret) : axe de moindre penetration d'abord ; s'il bute sur
+// un mur, on tente l'autre axe. Coince des deux cotes, il reste ou il est (il
+// chevauche la caisse, sans gravite) plutot que d'etre enfonce dans le decor.
+inline void pushPlayerOutOfBox(int &x, int &y, float cx, float cy, float half) {
+  float dx = (x + PLAYER_W / 2) - cx, dy = (y + PLAYER_H / 2) - cy;
+  float px = half - fabsf(dx), py = half - fabsf(dy);
+  if (px <= 0.0f || py <= 0.0f) return;                    // pas de chevauchement
+  int ix = (int)(px + 0.5f) * (dx < 0 ? -1 : 1);
+  int iy = (int)(py + 0.5f) * (dy < 0 ? -1 : 1);
+  if (px < py) { if (pushPlayer(x, y, ix, 0) < (ix < 0 ? -ix : ix)) pushPlayer(x, y, 0, iy); }
+  else         { if (pushPlayer(x, y, 0, iy) < (iy < 0 ? -iy : iy)) pushPlayer(x, y, ix, 0); }
+}
+
+// Filet de securite : si la boite du joueur chevauche du solide (hors eau), on le
+// ramene sur la position libre la plus proche (recherche en etoile, <= 12 px).
+// Un mur fait 8 px : la sortie la plus proche est toujours celle par ou il est
+// entre. Renvoie true s'il a fallu le deplacer.
+inline bool playerUnstick(int &x, int &y) {
+  if (!boxHitsSolidSwim(x, y)) return false;
+  static const int8_t D[8][2] = { {1,0}, {-1,0}, {0,1}, {0,-1}, {1,1}, {-1,1}, {1,-1}, {-1,-1} };
+  for (int r = 1; r <= 12; r++)
+    for (int k = 0; k < 8; k++) {
+      int nx = x + D[k][0] * r, ny = y + D[k][1] * r;
+      if (!boxHitsSolidSwim(nx, ny)) { x = nx; y = ny; return true; }
+    }
+  return false;
+}
+
+// ----------------------------------------------------------------------------
 //  Voiture : physique arcade avec drift (float, pure, host-testable).
 //  Modele velocite + cap : la vitesse est decomposee en composante avant (le
 //  long du cap) et laterale ; la laterale s'amortit (grip). Frein a main =>
 //  grip lateral fort => glisse/drift. Position en pixels monde (centre).
 // ----------------------------------------------------------------------------
-#include <math.h>
 
 struct CarState {
   float x, y;     // centre, pixels monde
@@ -195,4 +242,39 @@ inline void carUpdate(CarState &c, float throttle, float steer, bool drift, bool
   if (carBoxHitsSolid(nx, c.y, CAR_HALF, waterOnly)) c.vx = 0.0f; else c.x = nx;
   float ny = c.y + c.vy;
   if (carBoxHitsSolid(c.x, ny, CAR_HALF, waterOnly)) c.vy = 0.0f; else c.y = ny;
+}
+
+// Ou poser le conducteur qui DESCEND de la caisse c : a cote d'elle (portiere
+// gauche d'abord, puis droite, arriere, avant), a `clear` px -- assez pour ne
+// plus chevaucher la caisse. On part de la position de la caisse et on MARCHE
+// vers le cote vise, pixel par pixel, avec la collision du joueur : la case
+// rendue est donc toujours reliee a la caisse (jamais derriere un mur, jamais
+// dans une cour fermee) et jamais dans l'eau. Si aucun cote n'offre `clear` px
+// (ruelle d'une tuile), on prend le plus degage. Renvoie false si la caisse
+// n'est pas sur la terre ferme (bateau) : a l'appelant de chercher un quai.
+inline bool footSpotBesideCar(const CarState &c, int clear, int &ox, int &oy) {
+  int bx = (int)c.x - PLAYER_W / 2, by = (int)c.y - PLAYER_H / 2;
+  // La boite du joueur (6x6) deborde d'1 px celle de la caisse (5x5) en haut a
+  // gauche : au ras d'un mur ouest/nord, on se decale d'1 px.
+  if (boxHitsSolid(bx, by)) {
+    if      (!boxHitsSolid(bx + 1, by))     bx += 1;
+    else if (!boxHitsSolid(bx, by + 1))     by += 1;
+    else if (!boxHitsSolid(bx + 1, by + 1)) { bx += 1; by += 1; }
+    else return false;
+  }
+  float lx = sinf(c.angle), ly = -cosf(c.angle);           // gauche du cap
+  int sdx, sdy, fdx, fdy;                                  // cote (gauche) / avant, en cardinal
+  if (fabsf(lx) >= fabsf(ly)) { sdx = lx < 0 ? -1 : 1; sdy = 0; fdx = 0; fdy = sdx; }
+  else                        { sdx = 0; sdy = ly < 0 ? -1 : 1; fdx = -sdy; fdy = 0; }
+  const int dirs[4][2] = { { sdx, sdy }, { -sdx, -sdy }, { -fdx, -fdy }, { fdx, fdy } };
+  int best = -1;
+  for (int k = 0; k < 4; k++) {
+    int x = bx, y = by, n = 0;
+    while (n < clear && !boxHitsSolid(x + dirs[k][0], y + dirs[k][1])) {
+      x += dirs[k][0]; y += dirs[k][1]; n++;
+    }
+    if (n > best) { best = n; ox = x; oy = y; }
+    if (n == clear) break;
+  }
+  return true;
 }

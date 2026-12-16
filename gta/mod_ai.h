@@ -166,6 +166,35 @@ static bool aiFindWalkTileNear(int cx, int cy, int &otx, int &oty) {
 }
 
 
+// Un des `n` premiers ennemis scenarises occupe-t-il deja la tuile (tx,ty) ?
+static bool enemyOnTile(int n, int tx, int ty) {
+  for (int i = 0; i < n; i++)
+    if (((int)enemies[i].x >> 3) == tx && ((int)enemies[i].y >> 3) == ty) return true;
+  return false;
+}
+
+
+// Tuile ou POSER un PNJ de mission pres de (cx,cy) px (spirale <=4) : sol
+// "tenable" (trottoir, herbe, sable, quai, casse, chantier -- cf.
+// missionStandable) avec une issue. `skip` : ignore les tuiles deja prises par
+// les `skip` premiers ennemis (deux gardes ne s'empilent pas).
+static bool aiFindStandTileNear(int cx, int cy, int &otx, int &oty, int skip) {
+  int btx = cx >> 3, bty = cy >> 3;
+  for (int r = 0; r <= 4; r++)
+    for (int dy = -r; dy <= r; dy++)
+      for (int dx = -r; dx <= r; dx++) {
+        if (r > 0 && abs(dx) != r && abs(dy) != r) continue;   // anneau
+        int tx = btx + dx, ty = bty + dy;
+        if (missionStandable(cityMap, CITY_W, CITY_H, tx, ty) &&
+            aiHasExit(cityMap, CITY_W, CITY_H, tx, ty, missionFleeWalkable) &&
+            !enemyOnTile(skip, tx, ty)) {
+          otx = tx; oty = ty; return true;
+        }
+      }
+  return false;
+}
+
+
 // Le conducteur d'une voiture descend : un pieton apparait a cote.
 //  - knockedDown : il tombe d'abord au sol (etat 3) puis se relevera et fuira
 //    (vol de voiture) ; sinon il detale tout de suite (voiture mitraillee).

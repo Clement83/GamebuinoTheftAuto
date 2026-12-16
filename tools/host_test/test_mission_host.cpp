@@ -281,7 +281,34 @@ int main() {
     check("ally vivant -> pas de fail",         !missionAllyDeathFail(def, s2));
   }
 
-  if (failures == 0) { printf("OK : LOS, fuite, poursuite, objectifs, enchainement, fleche HUD valides\n"); return 0; }
+  // --- Sols des PNJ de mission : fuite/poursuite vs pose ---
+  {
+    uint8_t one[1];
+    struct { uint8_t id; bool walk, stand; const char *what; } T[] = {
+      { 0,  true,  true,  "herbe" },       { 1,  true,  false, "route_h" },
+      { 2,  true,  false, "route_v" },     { 3,  true,  false, "carrefour" },
+      { 4,  true,  true,  "trottoir" },    { 5,  false, false, "eau" },
+      { 6,  false, false, "immeuble" },    { 13, false, false, "porte" },
+      { 20, false, false, "conteneur" },   { 29, true,  true,  "sable" },
+      { 30, true,  true,  "quai" },        { 31, true,  true,  "sol de casse" },
+      { 32, false, false, "cloture" },     { 35, true,  true,  "sol de chantier" },
+    };
+    for (unsigned i = 0; i < sizeof(T) / sizeof(T[0]); i++) {
+      one[0] = T[i].id;
+      if (missionFleeWalkable(one, 1, 1, 0, 0) != T[i].walk) { printf("FAIL franchissable PNJ : %s\n", T[i].what); failures++; }
+      if (missionStandable(one, 1, 1, 0, 0) != T[i].stand) { printf("FAIL sol de pose PNJ : %s\n", T[i].what); failures++; }
+    }
+    check("hors carte : ni franchissable ni tenable",
+          !missionFleeWalkable(one, 1, 1, 1, 0) && !missionStandable(one, 1, 1, 0, -1));
+    // Un garde pose sur un quai (30) rejoint le joueur en restant sur le quai.
+    uint8_t q[5] = { 30, 30, 30, 30, 5 };          // quai x4 puis eau
+    float x = 4, y = 4; uint8_t dir = DIR_E; int tgx = 4, tgy = 4; uint32_t rng = 99;
+    for (int i = 0; i < 60; i++) missionChaseStep(q, 5, 1, x, y, dir, tgx, tgy, 1.0f, 28, 4, rng);
+    check("poursuite sur le quai : avance vers le joueur", x > 16.0f);
+    check("poursuite sur le quai : n'entre pas dans l'eau", x < 32.0f);
+  }
+
+  if (failures == 0) { printf("OK : LOS, fuite, poursuite, objectifs, enchainement, fleche HUD, sols PNJ valides\n"); return 0; }
   printf("%d echec(s)\n", failures);
   return 1;
 }

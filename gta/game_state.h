@@ -49,11 +49,11 @@ static int16_t weaponAmmo[WEAPON_COUNT]  = { 0, 0, 0, 0, 0, 0 };
 // dessus). Position voulue en TUILES ; setup() la snappe sur une case libre.
 struct WeaponPickupDef { uint8_t tx, ty, weapon; };
 static const WeaponPickupDef WEAPON_SPAWNS[] = {
-  { 20, 22, WEAPON_PISTOL  },
-  { 46, 30, WEAPON_SMG     },
-  { 64, 46, WEAPON_SHOTGUN },
-  { 30, 62, WEAPON_BAZOOKA },
-  { 72, 72, WEAPON_GRENADE },
+  { 237,  21, WEAPON_PISTOL  },   // a cote de la Planque (depart)
+  {  89,  87, WEAPON_SMG     },   // jetee du Vieux-Port
+  {  65,  45, WEAPON_SHOTGUN },   // appontement du grand port (nord-ouest)
+  {  84, 140, WEAPON_BAZOOKA },   // l'ile du sud : il faut un bateau (ou nager)
+  { 108,  56, WEAPON_GRENADE },   // dans le Chantier
 };
 static const int NUM_PICKUPS = sizeof(WEAPON_SPAWNS) / sizeof(WEAPON_SPAWNS[0]);
 static int16_t pickupPx[NUM_PICKUPS], pickupPy[NUM_PICKUPS];
@@ -644,7 +644,7 @@ static const Objective OBJS_RACE[] = {
   { OBJ_GOTO,      0, 0, 16, true,  EV_NONE, "La Rose",
     "Checkpoint 2 : quartiers nord.", "2/3 !", 0, 800 },
   { OBJ_GOTO,      0, 0, 16, true,  EV_NONE, "Les Quais",
-    "Checkpoint 3 : les Quais.", "Record battu !", 0, 800 },
+    "Checkpoint 3 : les Quais.", "Record battu !", 0, 1250 },
 };
 static const Objective OBJS_DELIVERY[] = {
   { OBJ_ENTER_CAR, 0, 0,  0, false, EV_NONE, "La Casse",
@@ -675,7 +675,7 @@ static const Objective OBJS_RACKET[] = {
 static const Objective OBJS_STEAL[] = {
   { OBJ_ENTER_CAR, 0, 0,  0, false, EV_NONE, "La Casse",
     "Vol de caisse : reperes-la a la Casse et embarque, minot.", nullptr },
-  { OBJ_GOTO,      0, 0, 18, true,  EV_NONE, "Commissariat",
+  { OBJ_GOTO,      0, 0, 18, true,  EV_NONE, "La Fourriere",
     "Rapporte-la planquee derriere le Commissariat.", "Beau brelan." },
 };
 // --- Humour ---
@@ -808,13 +808,13 @@ static const Objective OBJS_M7[] = {
     0, 0, 2, EK_GUNNER, SP_PRESENT },
   { OBJ_ENTER_CAR, 0, 0,  0, false, EV_NONE, "Les Quais",
     "Embarque le fourgon des Chouf.", nullptr },
-  { OBJ_GOTO,      0, 0, 18, true,  EV_DELIVERY, "Commissariat",
+  { OBJ_GOTO,      0, 0, 18, true,  EV_DELIVERY, "La Fourriere",
     "Planque-le derriere le commissariat. Roule peinard.",
     "Jeannot : parfait. Tu montes en grade, minot." },
 };
 static const Objective OBJS_M8[] = {
   { OBJ_GOTO, 0, 0, 14, false, EV_NONE, "Le Garage",
-    "Jeannot : ils ont retrouve la planque ! Ramene-toi, et arme-toi en chemin.",
+    "Jeannot : ils ont trouve le garage ! Ramene-toi, et arme-toi en chemin.",
     "Les Chouf debarquent. Tiens bon." },
   { OBJ_BEAT, 0, 0,  0, false, EV_NONE, "Le Garage",
     "Premiere vague : repousse-les !", "Ca se calme... oh non, ils reviennent !",
@@ -1010,25 +1010,26 @@ static const uint8_t STORY_LEN = sizeof(STORY_SEQ) / sizeof(STORY_SEQ[0]);
 //     proche (la carte change a chaque regeneration). `mission` = index dans
 //     MISSIONS (meme ordre que ci-dessus). ---
 struct PhoneDef { uint8_t tx, ty; uint8_t mission; };
-// Grille 4x4 (echelle pour carte CITY_W x CITY_H = 150x150 ; marge ~22,
-// pas ~35 -- proportionnelle a l'ancienne grille 96x96, marge 14, pas 22).
+// Une cabine par quartier, sur toute la carte 240x160 (cote ouest ET collines
+// de l'est). Positions voulues en tuiles, sur la terre ferme ; setup() les pose
+// sur le trottoir le plus proche.
 static const PhoneDef PHONES[] = {
-  { 22, 22,  0 },   // Joe
-  { 59, 22, 15 },   // Livraison de pizza (ex-"Mauvaise affaire"/Marco)
-  { 94, 22,  2 },   // Bagarre de rue
-  { 128, 22,  3 },  // Vengeance
-  { 22, 56,  4 },   // Nettoyage
-  { 59, 56,  5 },   // Temoin genant
-  { 94, 56,  6 },   // Taxi clandestin
-  { 128, 56,  7 },  // Course folle
-  { 22, 91,  8 },   // Livraison
-  { 59, 91,  9 },   // Cavale
-  { 94, 91, 10 },   // Recouvrement
-  { 128, 91, 11 },  // Racket
-  { 22, 125, 12 },  // Vol de caisse
-  { 59, 125, 13 },  // Le chauffard
-  { 94, 125, 14 },  // Le livreur perdu
-  { 31, 28, 33 },   // Alerte incendie (a cote de la caserne des Pompiers)
+  {  72,  56,  0 },  // Riton              (St-Henri, au-dessus du grand port)
+  { 204,  55, 15 },  // Livraison de pizza (Allauch)
+  { 154,  51,  2 },  // Bagarre de rue     (Blancarde)
+  { 203,  19,  3 },  // Vengeance          (Gombert)
+  { 104,  51,  4 },  // Nettoyage          (devant le Chantier)
+  { 152,  89,  5 },  // Temoin genant      (La Timone)
+  { 104, 118,  6 },  // Taxi clandestin    (Mazargues)
+  { 152, 119,  7 },  // Course folle       (pres de La Casse)
+  { 106,  86,  8 },  // Livraison          (Vieux-Port)
+  {  57,  99,  9 },  // Cavale             (Les Quais, pres du Bar)
+  { 154,  20, 10 },  // Recouvrement       (La Rose)
+  { 106,  20, 11 },  // Racket             (St-Antoine)
+  { 202, 120, 12 },  // Vol de caisse      (St-Tronc)
+  { 199,  90, 13 },  // Le chauffard       (Pont-de-Vivaux)
+  {  30, 102, 14 },  // Le livreur perdu   (Les Goudes)
+  {  50,   8, 33 },  // Alerte incendie    (devant la caserne des Pompiers)
 };
 static const int NUM_PHONES = sizeof(PHONES) / sizeof(PHONES[0]);
 static int16_t phonePx[NUM_PHONES], phonePy[NUM_PHONES];   // positions monde (px)

@@ -58,6 +58,7 @@ static inline int policeCarPct(uint8_t level);
 static void aiRespawnCar(AiCar &c, int ccx, int ccy);
 static void aiRespawnPed(AiPed &p, int ccx, int ccy);
 static bool aiFindWalkTileNear(int cx, int cy, int &otx, int &oty);
+static bool aiFindStandTileNear(int cx, int cy, int &otx, int &oty, int skip = 0);
 static void aiEjectDriver(int atx_px, int aty_px, bool knockedDown, bool asCop, uint8_t carDir, bool inWater = false);
 static void startPanic(AiPed &p, int srcx, int srcy);
 static void startBackoff(AiCar &c);

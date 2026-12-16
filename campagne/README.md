@@ -127,7 +127,7 @@ Ancrés par nom de POI (`findPoi`), résolus en coords au lancement.
 | **Chinatown** | Loups, mallette, embuscade de l'escorte | M3, M6, M12, M13, M16 |
 | **Les Quais** | docks, caisse des Loups, entrepôt | M7, M10 |
 | **Le Chantier** | mort de Marco, repaire de Rico | M4, M11 |
-| **Commissariat** | planque arrière | M7 |
+| **La Fourrière** | cour derrière le Commissariat (planque arrière) | M7 |
 | **Le Casino** | repaire final de Victor | M16, M18 |
 | **La Casse** | broyeur (sabotage), repaire de Bruno | M16, M17 |
 

@@ -6,7 +6,7 @@ import os
 import csv
 from PIL import Image, ImageDraw, ImageFont
 from tools.citydsl import compile_city, CityError
-from tools import overlay
+from tools import overlay, reach
 
 TILESET_CSV = "assets/tileset.csv"
 CITY_TXT = "city/city.txt"
@@ -172,6 +172,17 @@ def main():
     n_edits = overlay.apply(city, overlay.params_fingerprint(CITY_TXT))
     if n_edits:
         print("overlay: %d retouche(s) manuelle(s) appliquee(s)" % n_edits)
+    # garde-fou d'accessibilite REJOUE apres l'overlay : une retouche manuelle
+    # peut murer une cour ou couper l'acces a un POI (cf. tools/reach.py).
+    acc = reach.finalize_access(city, solid_index, tile_index)
+    if acc["sealed"]:
+        print("acces: %d case(s) de poche fermee rebouchee(s)" % acc["sealed"])
+    for name, old_t, new_t in acc["moved"]:
+        print("acces: POI '%s' recale %s -> %s (cible inatteignable en voiture)"
+              % (name, old_t, new_t))
+    for cells in acc["kept"]:
+        print("ATTENTION acces: poche fermee non rebouchee (%d case(s)) vers %s"
+              % (len(cells), (cells[0] % city.w, cells[0] // city.w)))
     emit_headers(city, OUT_H, OUT_CPP)
     render_png(city, names, TILES8_DIR, OUT_PNG)  # defini en Task 7
     print("genere: %s, %s, %s (%dx%d, spawn=%s)"

@@ -120,6 +120,10 @@ tools/                Générateurs Python (PC) -> écrivent les *_data.cpp
                       par seed : zones, routes, ponts, blocs, trottoirs, spawn)
   citydsl.py          compilateur pur du DSL de city.txt (appelle citygen)
   pois.py             placement déterministe des POI sur la grille générée
+  reach.py            accessibilité : rebouche les cours murées, pose le point-cible
+                      des lieux de mission sur leur décor (quai, casse, chantier,
+                      arrière-cour du commissariat), garantit l'accès en voiture ;
+                      rejoué par build_city après les retouches de l'overlay
   build_player.py     sprite piéton procédural -> gta/player.{h,cpp}
   build_car.py        frames de rotation voiture + fumée -> gta/car.{h,cpp}, smoke.h
   build_weapons.py    icônes d'armes 6x6 -> gta/weapons_gfx.{h,cpp}

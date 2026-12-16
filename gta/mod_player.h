@@ -142,13 +142,10 @@ static bool playerOverlapsCar(float cx, float cy) {
 
 
 // Voiture a l'arret (ou tres lente) : solide. On repousse le joueur hors de la
-// boite par l'axe de moindre penetration. Aucun degat, pas de chute.
+// boite par l'axe de moindre penetration -- sans jamais l'enfoncer dans un mur
+// (cf. pushPlayerOutOfBox, engine.h). Aucun degat, pas de chute.
 static void pushPlayerOffCar(float cx, float cy) {
-  float dx = (playerX + PLAYER_W / 2) - cx, dy = (playerY + PLAYER_H / 2) - cy;
-  float px = COL_CP_HIT - fabsf(dx), py = COL_CP_HIT - fabsf(dy);
-  if (px <= 0.0f && py <= 0.0f) return;
-  if (px < py) playerX += (dx < 0 ? -(int)(px + 0.5f) : (int)(px + 0.5f));
-  else         playerY += (dy < 0 ? -(int)(py + 0.5f) : (int)(py + 0.5f));
+  pushPlayerOutOfBox(playerX, playerY, cx, cy, COL_CP_HIT);
 }
 
 

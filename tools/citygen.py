@@ -567,6 +567,11 @@ def assemble(city, seed, tile_index, solid_index, idx, z, sea, r,
     city.chantier = pois.place_construction(city.grid, district_id, assign,
                                             tile_index, w, h)
 
+    # 8h. accessibilite : rebouche les cours murees (pieges a PNJ/joueur) et
+    # recale les POI dont le point-cible n'est pas atteignable en voiture.
+    from tools import reach
+    reach.finalize_access(city, solid_index, tile_index)
+
     # expose le decoupage interne (diagnostic / placement POI affine)
     city.district_id = district_id
     city.theme_assign = assign

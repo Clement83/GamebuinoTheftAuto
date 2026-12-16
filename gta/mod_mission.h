@@ -28,7 +28,10 @@ static bool spawnTargetWander(int pcx, int pcy) {
 // (wx,wy). Comme spawnTargetWander mais ancre autour du quartier cible.
 static bool spawnTargetWanderNear(int wx, int wy) {
   int tx, ty;
-  if (!aiFindWalkTileNear(wx, wy, tx, ty)) return spawnTargetWander(wx, wy);
+  // Trottoir/herbe d'abord (il y flane) ; a defaut tout sol tenable du lieu (un
+  // quai) : il attend sur place et detale a vue. Jamais a l'autre bout de la carte.
+  if (!aiFindWalkTileNear(wx, wy, tx, ty) && !aiFindStandTileNear(wx, wy, tx, ty))
+    return spawnTargetWander(wx, wy);
   aiPlace(cityMap, CITY_W, CITY_H, target.x, target.y, target.dir,
           target.tgtx, target.tgty, tx, ty, aiIsWalkable, aiRng);
   target.frame = 0; target.animTimer = 0; target.phase = T_WANDER;
@@ -40,7 +43,7 @@ static bool spawnTargetWanderNear(int wx, int wy) {
 // Fait apparaitre le tueur (poursuite) sur une tuile marchable proche de (wx,wy).
 static void spawnTargetAt(int wx, int wy) {
   int tx, ty;
-  if (!aiFindWalkTileNear(wx, wy, tx, ty)) { tx = wx >> 3; ty = wy >> 3; }
+  if (!aiFindStandTileNear(wx, wy, tx, ty)) { tx = wx >> 3; ty = wy >> 3; }
   aiPlace(cityMap, CITY_W, CITY_H, target.x, target.y, target.dir,
           target.tgtx, target.tgty, tx, ty, aiIsWalkable, aiRng);
   target.frame = 0; target.animTimer = 0; target.phase = T_WANDER;
@@ -80,8 +83,11 @@ static void spawnEnemiesForObjective(const Objective &o) {
     Enemy &e = enemies[i];
     int wx = o.x + OFFX[i] * TILE_W, wy = o.y + OFFY[i] * TILE_H;
     int tx, ty;
-    if (aiFindWalkTileNear(wx, wy, tx, ty)) { e.x = tx * 8 + 4; e.y = ty * 8 + 4; }
-    else { e.x = (float)wx; e.y = (float)wy; }
+    // Sol tenable le plus proche de l'offset, hors tuiles deja prises (i = nombre
+    // d'ennemis deja poses). Repli : le point d'objectif, toujours accessible --
+    // jamais l'offset brut, qui peut tomber dans un mur ou dans l'eau.
+    if (aiFindStandTileNear(wx, wy, tx, ty, i)) { e.x = tx * 8 + 4; e.y = ty * 8 + 4; }
+    else { e.x = (float)o.x; e.y = (float)o.y; }
     e.tgtx = (int)e.x; e.tgty = (int)e.y;
     e.dir = DIR_SOUTH; e.frame = 0; e.animTimer = 0;
     e.hp = hp; e.kind = o.enemyKind; e.phase = EN_IDLE;
@@ -101,8 +107,8 @@ static void spawnCasinoBouncers(int pcx, int pcy) {
     Enemy &e = enemies[i];
     int wx = pcx + OFFX[i] * TILE_W, wy = pcy + OFFY[i] * TILE_H;
     int tx, ty;
-    if (aiFindWalkTileNear(wx, wy, tx, ty)) { e.x = tx * 8 + 4; e.y = ty * 8 + 4; }
-    else { e.x = (float)wx; e.y = (float)wy; }
+    if (aiFindStandTileNear(wx, wy, tx, ty, i)) { e.x = tx * 8 + 4; e.y = ty * 8 + 4; }
+    else { e.x = (float)pcx; e.y = (float)pcy; }
     e.tgtx = (int)e.x; e.tgty = (int)e.y;
     e.dir = DIR_SOUTH; e.frame = 0; e.animTimer = 0;
     e.hp = ENEMY_HP_THUG; e.kind = EK_THUG; e.phase = EN_AGGRO;  // pas de sommeil : ils chargent
@@ -241,6 +247,11 @@ static void buildMissionRuntime(uint8_t m) {
     curObjs[i] = src.objectives[i];
     int pi = findPoi(curObjs[i].poi);
     if (pi >= 0) { curObjs[i].x = cityPois[pi].tx; curObjs[i].y = cityPois[pi].ty; }
+#if CITY_HAS_CASSE
+    // Broyage : marqueur et fleche visent la ZONE DE DEPOSE sous la grue (la ou
+    // la caisse doit etre garee), pas le point-cible du POI.
+    if (curObjs[i].type == OBJ_CRUSH) { curObjs[i].x = CITY_CASSE_TX; curObjs[i].y = CITY_CASSE_TY; }
+#endif
   }
   curDef.title = src.title;
   curDef.count = n;
@@ -331,7 +342,7 @@ static void enterObjective() {
   // des le 1er objectif, et persiste (PV inchanges) sur toutes les vagues.
   if (curDef.failOnAllyDeath && !allyStands) {
     int wt, ht;
-    if (aiFindWalkTileNear(o.x, o.y, wt, ht)) { marcoX = (float)(wt * 8 + 4); marcoY = (float)(ht * 8 + 4); }
+    if (aiFindStandTileNear(o.x, o.y, wt, ht)) { marcoX = (float)(wt * 8 + 4); marcoY = (float)(ht * 8 + 4); }
     else { marcoX = (float)o.x; marcoY = (float)o.y; }
     marcoDir = DIR_SOUTH; marcoFrame = 0; marcoAnimTimer = 0;
     allyStands = true; allyDead = false; allyHp = ALLY_HP;
@@ -345,7 +356,7 @@ static void enterObjective() {
   // destination. Dans les deux cas, le TUER echoue la mission.
   if (o.event == EV_DELIVERY || o.event == EV_CLIENT) {
     int wt, ht;
-    if (aiFindWalkTileNear(o.x, o.y, wt, ht)) { sceneNpcX = (float)(wt * 8 + 4); sceneNpcY = (float)(ht * 8 + 4); }
+    if (aiFindStandTileNear(o.x, o.y, wt, ht)) { sceneNpcX = (float)(wt * 8 + 4); sceneNpcY = (float)(ht * 8 + 4); }
     else { sceneNpcX = (float)o.x; sceneNpcY = (float)o.y; }
     sceneNpcDir = DIR_SOUTH; sceneNpcFrame = 0; sceneNpcAnimTimer = 0;
     sceneNpcActive = true; sceneNpcDead = false;
@@ -358,7 +369,7 @@ static void enterObjective() {
     // pose sur la tuile MARCHABLE la plus proche du marqueur (a l'ecran a l'arrivee),
     // pas en surplomb du nord (qui pouvait le faire apparaitre hors champ).
     int wt, ht;
-    if (aiFindWalkTileNear(o.x, o.y, wt, ht)) { marcoX = (float)(wt * 8 + 4); marcoY = (float)(ht * 8 + 4); }
+    if (aiFindStandTileNear(o.x, o.y, wt, ht)) { marcoX = (float)(wt * 8 + 4); marcoY = (float)(ht * 8 + 4); }
     else { marcoX = (float)o.x; marcoY = (float)o.y; }
     marcoDir = DIR_SOUTH; marcoFrame = 0; marcoAnimTimer = 0;
     marcoEmergeDelay = MARCO_EMERGE_DELAY;        // attend la fin de "j'arrive" avant de sortir
@@ -389,7 +400,7 @@ static void enterObjective() {
     // en surplomb hors champ) et se DEFEND : une fois sortie, elle fonce et frappe
     // (sans mourir) au lieu de rester passive (cf. missionUpdate).
     int wt, ht;
-    if (aiFindWalkTileNear(o.x, o.y, wt, ht)) { target.x = (float)(wt * 8 + 4); target.y = (float)(ht * 8 + 4); }
+    if (aiFindStandTileNear(o.x, o.y, wt, ht)) { target.x = (float)(wt * 8 + 4); target.y = (float)(ht * 8 + 4); }
     else { target.x = (float)o.x; target.y = (float)o.y; }
     target.tgtx = o.x; target.tgty = o.y;
     target.dir = DIR_SOUTH; target.frame = 0; target.animTimer = 0;
@@ -504,7 +515,7 @@ static void startMarcoDeathCut() {
   // Le tueur ("l'autre gars") attend au point de rendez-vous (= coords du KILL).
   const Objective &k = curObjs[missionRun.step];
   int tx, ty;
-  if (aiFindWalkTileNear(k.x, k.y, tx, ty)) { target.x = (float)(tx * 8 + 4); target.y = (float)(ty * 8 + 4); }
+  if (aiFindStandTileNear(k.x, k.y, tx, ty)) { target.x = (float)(tx * 8 + 4); target.y = (float)(ty * 8 + 4); }
   else { target.x = (float)k.x; target.y = (float)k.y; }
   target.dir = DIR_SOUTH; target.frame = 0; target.animTimer = 0;
   target.phase = T_WANDER; target.loseTimer = 0; target.active = true; target.chase = false; targetStunTimer = 0;
